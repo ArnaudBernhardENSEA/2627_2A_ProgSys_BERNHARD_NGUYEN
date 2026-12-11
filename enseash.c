@@ -6,6 +6,9 @@
 #define MAX_CMD_LEN 256
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
 #define PROMPT_MSG "enseash % "
+#define EXIT_CMD "exit"
+#define EXIT_MSG "Bye bye...\n"
+#define NEWLINE_MSG "\n"
 #define ERROR_CMD_MSG "Command not found\n"
 #define ERROR_FORK_MSG "Fork failed\n"
 
@@ -30,6 +33,10 @@ ssize_t read_command(char *buffer, size_t max_len) {
     }
 
     return bytes_read;
+}
+
+int is_exit_command(const char *command) {
+    return strncmp(command, EXIT_CMD, MAX_CMD_LEN) == 0;
 }
 
 /* Forks a child process to execute a simple command without arguments */
@@ -63,12 +70,19 @@ int main(void) {
 
         ssize_t bytes_read = read_command(command, MAX_CMD_LEN);
         if (bytes_read <= 0) {
+            /* Ctrl+D (EOF) received */
+            display_message(STDOUT_FILENO, NEWLINE_MSG);
+            display_message(STDOUT_FILENO, EXIT_MSG);
             break;
         }
 
         /* Skip empty commands (user just pressed Enter) */
         if (strnlen(command, MAX_CMD_LEN) == 0) {
             continue;
+        }
+        if (is_exit_command(command)) {
+            display_message(STDOUT_FILENO, EXIT_MSG);
+            break;
         }
 
         execute_command(command);
