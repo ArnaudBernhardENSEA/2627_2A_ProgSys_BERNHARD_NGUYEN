@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,8 +13,11 @@
 #define MAX_ARGS 32
 #define MS_PER_SEC 1000L
 #define NS_PER_MS 1000000L
+#define FILE_PERMS 0644
 
 #define ARG_DELIMITERS " \t"
+#define REDIR_IN "<"
+#define REDIR_OUT ">"
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
 #define PROMPT_DEFAULT "enseash % "
 #define PROMPT_EXIT_FMT "enseash [exit:%d|%ldms] %% "
@@ -23,6 +27,7 @@
 #define NEWLINE_MSG "\n"
 #define ERROR_CMD_MSG "Command not found\n"
 #define ERROR_FORK_MSG "Fork failed\n"
+#define ERROR_OPEN_MSG "Failed to open file\n"
 
 /* Writes a null-terminated string to a given file descriptor */
 void display_message(int fd, const char *message) {
@@ -74,13 +79,22 @@ ssize_t read_command(char *buffer, size_t max_len) {
     return bytes_read;
 }
 
-/* Splits a command string into a NULL-terminated array of arguments */
-int parse_command(char *command, char *argv[], int max_args) {
+/* Splits a command into argv[] and extracts '<' and '>' redirection filenames */
+int parse_command(char *command, char *argv[], int max_args,
+                  char **input_file, char **output_file) {
     int argc = 0;
-    char *token = strtok(command, ARG_DELIMITERS);
+    *input_file = NULL;
+    *output_file = NULL;
 
+    char *token = strtok(command, ARG_DELIMITERS);
     while (token != NULL && argc < max_args - 1) {
-        argv[argc++] = token;
+        if (strncmp(token, REDIR_IN, MAX_CMD_LEN) == 0) {
+            *input_file = strtok(NULL, ARG_DELIMITERS);
+        } else if (strncmp(token, REDIR_OUT, MAX_CMD_LEN) == 0) {
+            *output_file = strtok(NULL, ARG_DELIMITERS);
+        } else {
+            argv[argc++] = token;
+        }
         token = strtok(NULL, ARG_DELIMITERS);
     }
     argv[argc] = NULL;
@@ -88,13 +102,37 @@ int parse_command(char *command, char *argv[], int max_args) {
     return argc;
 }
 
+/* Applies stdin/stdout file redirections in the child process */
+void apply_redirections(const char *input_file, const char *output_file) {
+    if (input_file != NULL) {
+        int fd_in = open(input_file, O_RDONLY);
+        if (fd_in < 0) {
+            display_message(STDERR_FILENO, ERROR_OPEN_MSG);
+            exit(EXIT_FAILURE);
+        }
+        dup2(fd_in, STDIN_FILENO);
+        close(fd_in);
+    }
+
+    if (output_file != NULL) {
+        int fd_out = open(output_file, O_WRONLY | O_CREAT | O_TRUNC, FILE_PERMS);
+        if (fd_out < 0) {
+            display_message(STDERR_FILENO, ERROR_OPEN_MSG);
+            exit(EXIT_FAILURE);
+        }
+        dup2(fd_out, STDOUT_FILENO);
+        close(fd_out);
+    }
+}
+
 /* Checks if the user entered the built-in exit command */
 int is_exit_command(const char *command) {
     return strncmp(command, EXIT_CMD, MAX_CMD_LEN) == 0;
 }
 
-/* Forks a child to execute a command with arguments, capturing status and time */
-int execute_command(char *argv[], int *status, long *elapsed_ms) {
+/* Forks a child to execute a command with optional I/O redirections */
+int execute_command(char *argv[], const char *input_file, const char *output_file,
+                    int *status, long *elapsed_ms) {
     struct timespec start_time;
     struct timespec end_time;
 
@@ -107,9 +145,9 @@ int execute_command(char *argv[], int *status, long *elapsed_ms) {
     }
 
     if (pid == 0) {
-        /* Child process: replace image with program and its arguments */
+        /* Child process: configure redirections before replacing process image */
+        apply_redirections(input_file, output_file);
         execvp(argv[0], argv);
-        /* Only reached if execvp fails */
         display_message(STDERR_FILENO, ERROR_CMD_MSG);
         exit(EXIT_FAILURE);
     } else {
@@ -124,6 +162,8 @@ int execute_command(char *argv[], int *status, long *elapsed_ms) {
 int main(void) {
     char command[MAX_CMD_LEN];
     char *argv[MAX_ARGS];
+    char *input_file = NULL;
+    char *output_file = NULL;
     int last_status = 0;
     long last_elapsed_ms = 0;
     int has_status = 0;
@@ -144,8 +184,7 @@ int main(void) {
             break;
         }
 
-        /* Parse command into arguments; skip if empty or only spaces */
-        int argc = parse_command(command, argv, MAX_ARGS);
+        int argc = parse_command(command, argv, MAX_ARGS, &input_file, &output_file);
         if (argc == 0) {
             continue;
         }
@@ -155,7 +194,7 @@ int main(void) {
             break;
         }
 
-        if (execute_command(argv, &last_status, &last_elapsed_ms)) {
+        if (execute_command(argv, input_file, output_file, &last_status, &last_elapsed_ms)) {
             has_status = 1;
         }
     }
