@@ -1,15 +1,21 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAX_CMD_LEN 256
 #define MAX_PROMPT_LEN 64
+#define MS_PER_SEC 1000L
+#define NS_PER_MS 1000000L
+
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
 #define PROMPT_DEFAULT "enseash % "
-#define PROMPT_EXIT_FMT "enseash [exit:%d] %% "
-#define PROMPT_SIGN_FMT "enseash [sign:%d] %% "
+#define PROMPT_EXIT_FMT "enseash [exit:%d|%ldms] %% "
+#define PROMPT_SIGN_FMT "enseash [sign:%d|%ldms] %% "
 #define EXIT_CMD "exit"
 #define EXIT_MSG "Bye bye...\n"
 #define NEWLINE_MSG "\n"
@@ -22,8 +28,15 @@ void display_message(int fd, const char *message) {
     write(fd, message, length);
 }
 
-/* Displays the prompt including the previous command's exit code or signal */
-void display_prompt(int has_status, int status) {
+/* Computes elapsed time in milliseconds between two timespec timestamps */
+long compute_elapsed_ms(struct timespec start, struct timespec end) {
+    long sec_diff = end.tv_sec - start.tv_sec;
+    long nsec_diff = end.tv_nsec - start.tv_nsec;
+    return (sec_diff * MS_PER_SEC) + (nsec_diff / NS_PER_MS);
+}
+
+/* Displays the prompt with previous command status and execution time */
+void display_prompt(int has_status, int status, long elapsed_ms) {
     char prompt[MAX_PROMPT_LEN];
 
     if (!has_status) {
@@ -32,9 +45,9 @@ void display_prompt(int has_status, int status) {
     }
 
     if (WIFEXITED(status)) {
-        snprintf(prompt, MAX_PROMPT_LEN, PROMPT_EXIT_FMT, WEXITSTATUS(status));
+        snprintf(prompt, MAX_PROMPT_LEN, PROMPT_EXIT_FMT, WEXITSTATUS(status), elapsed_ms);
     } else if (WIFSIGNALED(status)) {
-        snprintf(prompt, MAX_PROMPT_LEN, PROMPT_SIGN_FMT, WTERMSIG(status));
+        snprintf(prompt, MAX_PROMPT_LEN, PROMPT_SIGN_FMT, WTERMSIG(status), elapsed_ms);
     } else {
         snprintf(prompt, MAX_PROMPT_LEN, "%s", PROMPT_DEFAULT);
     }
@@ -64,10 +77,14 @@ int is_exit_command(const char *command) {
     return strncmp(command, EXIT_CMD, MAX_CMD_LEN) == 0;
 }
 
-/* Forks a child process to execute a command and stores its termination status */
-int execute_command(const char *command, int *status) {
-    pid_t pid = fork();
+/* Forks a child to execute a command, capturing its status and execution time */
+int execute_command(const char *command, int *status, long *elapsed_ms) {
+    struct timespec start_time;
+    struct timespec end_time;
 
+    clock_gettime(CLOCK_MONOTONIC, &start_time);
+
+    pid_t pid = fork();
     if (pid < 0) {
         display_message(STDERR_FILENO, ERROR_FORK_MSG);
         return 0;
@@ -80,8 +97,10 @@ int execute_command(const char *command, int *status) {
         display_message(STDERR_FILENO, ERROR_CMD_MSG);
         exit(EXIT_FAILURE);
     } else {
-        /* Parent process: wait for child completion and capture status */
+        /* Parent process: wait for child and stop the timer */
         wait(status);
+        clock_gettime(CLOCK_MONOTONIC, &end_time);
+        *elapsed_ms = compute_elapsed_ms(start_time, end_time);
         return 1;
     }
 }
@@ -89,12 +108,13 @@ int execute_command(const char *command, int *status) {
 int main(void) {
     char command[MAX_CMD_LEN];
     int last_status = 0;
+    long last_elapsed_ms = 0;
     int has_status = 0;
 
     display_message(STDOUT_FILENO, WELCOME_MSG);
 
     while (1) {
-        display_prompt(has_status, last_status);
+        display_prompt(has_status, last_status, last_elapsed_ms);
 
         ssize_t bytes_read = read_command(command, MAX_CMD_LEN);
         if (bytes_read == 0) {
@@ -117,7 +137,7 @@ int main(void) {
             break;
         }
 
-        if (execute_command(command, &last_status)) {
+        if (execute_command(command, &last_status, &last_elapsed_ms)) {
             has_status = 1;
         }
     }
