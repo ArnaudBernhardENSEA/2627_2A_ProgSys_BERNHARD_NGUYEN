@@ -9,9 +9,11 @@
 
 #define MAX_CMD_LEN 256
 #define MAX_PROMPT_LEN 64
+#define MAX_ARGS 32
 #define MS_PER_SEC 1000L
 #define NS_PER_MS 1000000L
 
+#define ARG_DELIMITERS " \t"
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
 #define PROMPT_DEFAULT "enseash % "
 #define PROMPT_EXIT_FMT "enseash [exit:%d|%ldms] %% "
@@ -72,13 +74,27 @@ ssize_t read_command(char *buffer, size_t max_len) {
     return bytes_read;
 }
 
+/* Splits a command string into a NULL-terminated array of arguments */
+int parse_command(char *command, char *argv[], int max_args) {
+    int argc = 0;
+    char *token = strtok(command, ARG_DELIMITERS);
+
+    while (token != NULL && argc < max_args - 1) {
+        argv[argc++] = token;
+        token = strtok(NULL, ARG_DELIMITERS);
+    }
+    argv[argc] = NULL;
+
+    return argc;
+}
+
 /* Checks if the user entered the built-in exit command */
 int is_exit_command(const char *command) {
     return strncmp(command, EXIT_CMD, MAX_CMD_LEN) == 0;
 }
 
-/* Forks a child to execute a command, capturing its status and execution time */
-int execute_command(const char *command, int *status, long *elapsed_ms) {
+/* Forks a child to execute a command with arguments, capturing status and time */
+int execute_command(char *argv[], int *status, long *elapsed_ms) {
     struct timespec start_time;
     struct timespec end_time;
 
@@ -91,9 +107,9 @@ int execute_command(const char *command, int *status, long *elapsed_ms) {
     }
 
     if (pid == 0) {
-        /* Child process: replace image with the requested program */
-        execlp(command, command, (char *)NULL);
-        /* Only reached if execlp fails */
+        /* Child process: replace image with program and its arguments */
+        execvp(argv[0], argv);
+        /* Only reached if execvp fails */
         display_message(STDERR_FILENO, ERROR_CMD_MSG);
         exit(EXIT_FAILURE);
     } else {
@@ -107,6 +123,7 @@ int execute_command(const char *command, int *status, long *elapsed_ms) {
 
 int main(void) {
     char command[MAX_CMD_LEN];
+    char *argv[MAX_ARGS];
     int last_status = 0;
     long last_elapsed_ms = 0;
     int has_status = 0;
@@ -127,17 +144,18 @@ int main(void) {
             break;
         }
 
-        /* Skip empty commands (user just pressed Enter) */
-        if (strnlen(command, MAX_CMD_LEN) == 0) {
+        /* Parse command into arguments; skip if empty or only spaces */
+        int argc = parse_command(command, argv, MAX_ARGS);
+        if (argc == 0) {
             continue;
         }
 
-        if (is_exit_command(command)) {
+        if (is_exit_command(argv[0])) {
             display_message(STDOUT_FILENO, EXIT_MSG);
             break;
         }
 
-        if (execute_command(command, &last_status, &last_elapsed_ms)) {
+        if (execute_command(argv, &last_status, &last_elapsed_ms)) {
             has_status = 1;
         }
     }
