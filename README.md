@@ -30,7 +30,9 @@ c) Gestion de la sortie du shell (Question 3)
 On ajoute ensuite deux moyens de quitter enseash proprement en affichant Bye bye... :
 La commande interne exit : avant de lancer un fork(), on compare la commande saisie à "exit" à l'aide de strncmp. Si elle correspond, on affiche le message de fin et on sort de la boucle.
 Le raccourci Ctrl+D (EOF) : lorsqu'il est pressé sur une ligne vide, read() renvoie 0. On détecte ce retour, on affiche un saut de ligne suivi de Bye bye..., puis on quitte le programme avec EXIT_SUCCESS.
-[Emplacement capture terminal : sortie du shell avec exit puis avec Ctrl+D]
+
+<img width="806" height="345" alt="Capture d’écran du 2026-12-19 22-03-05" src="https://github.com/user-attachments/assets/38e56989-9e72-4c62-9dbd-f262ab9023e9" />
+
 Figure 3. Fermeture propre du shell via la commande exit et le signal de fin de fichier Ctrl+D
 
 2. Suivi de l'exécution : statut et temps (Questions 4 et 5)
@@ -40,21 +42,27 @@ Au lieu d'ignorer le statut de fin du fils avec wait(NULL), on passe l'adresse d
 Si WIFEXITED(status) est vrai, le programme s'est terminé normalement et on extrait son code de retour via WEXITSTATUS(status) pour afficher enseash [exit:X] % .
 Si WIFSIGNALED(status) est vrai, le processus a été interrompu par un signal et on récupère son numéro via WTERMSIG(status) pour afficher enseash [sign:X] % .
 Un booléen has_status permet de conserver le prompt simple enseash %  au tout premier tour, avant qu'une commande n'ait été exécutée. Pour tester le cas d'un signal, on a lancé cat dans enseash puis envoyé kill -9 depuis un second terminal, ce qui a bien affiché [sign:9].
-[Emplacement capture terminal : tests avec true, false et cat tué par kill -9]
+
+<img width="806" height="345" alt="Capture d’écran du 2026-12-19 22-10-07" src="https://github.com/user-attachments/assets/3adbd3eb-4d01-4988-a1d5-434ab3c9568b" />
+
 Figure 4. Affichage du code de retour (exit:0, exit:1) et du signal d'arrêt (sign:9) dans le prompt
 b) Mesure du temps d'exécution (Question 5)
 Pour mesurer le temps d'exécution de chaque commande, on utilise l'appel système clock_gettime avec l'horloge CLOCK_MONOTONIC (choisie car elle n'est pas affectée par les ajustements de l'heure système). On relève un premier instant start_time juste avant le fork(), puis un second instant end_time juste après le retour de wait() dans le père.
 La durée en millisecondes est ensuite calculée dans compute_elapsed_ms à partir des champs tv_sec (secondes) et tv_nsec (nanosecondes) de struct timespec :
 $$\text{durée (ms)} = (\text{end.tv\_sec} - \text{start.tv\_sec}) \times 1000 + \frac{\text{end.tv\_nsec} - \text{start.tv\_nsec}}{1\,000\,000}$$
 En testant avec une commande comme sleep 2 (une fois les arguments gérés) ou cat interrompu après quelques secondes, on vérifie que la durée affichée dans le prompt (par exemple enseash [exit:0|2001ms] % ) correspond bien au temps réel écoulé.
-[Emplacement capture terminal : exécution de commandes montrant la durée en millisecondes]
+
+<img width="815" height="196" alt="Capture d’écran du 2026-12-19 22-12-47" src="https://github.com/user-attachments/assets/c91f4f45-3b8a-405b-b079-3b0dbda18458" />
+
 Figure 5. Mesure et affichage du temps d'exécution en millisecondes dans le prompt
 
 3. Commandes complexes et redirections (Questions 6 et 7)
 Dans cette dernière partie, on étend l'analyseur de ligne de commande afin de prendre en charge les arguments ainsi que les redirections de l'entrée et de la sortie standards.
 a) Exécution de commandes avec arguments (Question 6)
 Jusqu'ici, la ligne saisie était passée d'un seul bloc à execlp, ce qui empêchait d'utiliser des options comme hostname -i ou ls -la. On a donc introduit une fonction parse_command qui découpe la chaîne sur les espaces et les tabulations à l'aide de strtok, afin de construire un tableau argv[] terminé par NULL. On remplace alors execlp par execvp(argv[0], argv), qui accepte directement ce tableau d'arguments tout en continuant de rechercher l'exécutable dans le PATH.
-[Emplacement capture terminal : exécution de hostname -i et ls -la]
+
+<img width="813" height="402" alt="Capture d’écran du 2026-12-19 22-16-26" src="https://github.com/user-attachments/assets/db290d5c-b93b-41f3-95c3-4d907aa0b5f2" />
+
 Figure 6. Exécution de commandes comportant un ou plusieurs arguments
 b) Redirections vers stdin et stdout (Question 7)
 Pour gérer les opérateurs < et >, on complète parse_command afin d'extraire les noms des fichiers d'entrée (input_file) et de sortie (output_file) sans les inclure dans argv[].
@@ -62,7 +70,9 @@ Les redirections sont appliquées uniquement dans le processus fils (après fork
 Pour <, on ouvre le fichier en lecture seule (O_RDONLY) avec open(), on le duplique sur STDIN_FILENO avec dup2(), puis on ferme le descripteur temporaire.
 Pour >, on ouvre le fichier en écriture (O_WRONLY | O_CREAT | O_TRUNC, permissions 0644), on le duplique sur STDOUT_FILENO avec dup2(), puis on ferme le descripteur temporaire.
 On a validé ce fonctionnement en redirigeant la sortie de ls vers un fichier (ls > filelist.txt), puis en comptant ses lignes en redirigeant l'entrée de wc -l (wc -l < filelist.txt).
-[Emplacement capture terminal : exécution de ls > filelist.txt puis wc -l < filelist.txt]
+
+<img width="815" height="295" alt="Capture d’écran du 2026-12-19 22-20-58" src="https://github.com/user-attachments/assets/9e0e82df-17db-49fa-bfe0-26be6457e1ea" />
+
 Figure 7. Validation des redirections de sortie (>) et d'entrée (<)
 
 4. Bilan et tableau récapitulatif
