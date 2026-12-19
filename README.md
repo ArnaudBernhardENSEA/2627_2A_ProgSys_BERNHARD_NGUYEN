@@ -76,32 +76,19 @@ On a validé ce fonctionnement en redirigeant la sortie de ls vers un fichier (l
 Figure 7. Validation des redirections de sortie (>) et d'entrée (<)
 
 4. Bilan et tableau récapitulatif
-Le tableau ci-dessous résume l'ensemble des fonctionnalités implémentées dans enseash ainsi que les principaux appels système et fonctions utilisés pour chacune d'elles :
-Étape
-Fonctionnalité réalisée
-Appels système / Fonctions clés
-Q1
-Message d'accueil et prompt
-write, strnlen, STDOUT_FILENO
-Q2
-Boucle REPL et commandes simples
-read, fork, execlp, wait
-Q3
-Sortie propre (exit et Ctrl+D)
-strncmp, détection read() == 0
-Q4
-Code de retour et signal dans le prompt
-wait(&status), WIFEXITED, WIFSIGNALED, snprintf
-Q5
-Mesure du temps d'exécution
-clock_gettime(CLOCK_MONOTONIC, ...)
-Q6
-Commandes avec arguments
-strtok, execvp
-Q7
-Redirections < et >
-open, dup2, close
+## Bilan et tableau récapitulatif
 
+Le tableau ci-dessous résume l'ensemble des fonctionnalités implémentées dans `enseash` ainsi que les principaux appels système et fonctions utilisés pour chacune d'elles :
+
+| Étape | Fonctionnalité réalisée | Appels système / Fonctions clés |
+| :--- | :--- | :--- |
+| **Q1** | Message d'accueil et prompt | `write`, `strnlen`, `STDOUT_FILENO` |
+| **Q2** | Boucle REPL et commandes simples | `read`, `fork`, `execlp`, `wait` |
+| **Q3** | Sortie propre (`exit` et `Ctrl+D`) | `strncmp`, détection `read() == 0` |
+| **Q4** | Code de retour et signal dans le prompt | `wait(&status)`, `WIFEXITED`, `WIFSIGNALED`, `snprintf` |
+| **Q5** | Mesure du temps d'exécution | `clock_gettime(CLOCK_MONOTONIC, ...)` |
+| **Q6** | Commandes avec arguments | `strtok`, `execvp` |
+| **Q7** | Redirections `<` et `>` | `open`, `dup2`, `close` |
 Ce TP nous a permis de mettre en pratique les mécanismes fondamentaux de la programmation système sous Linux : création et synchronisation de processus, manipulation directe des descripteurs de fichiers et mesure précise du temps d'exécution. Pour prolonger ce travail, les prochaines étapes consistent à ajouter la gestion des pipes (|) entre deux processus (Question 8) ainsi que l'exécution de tâches en arrière-plan (&) avec un wait non-bloquant et wait4 (Question 9).
 
 
